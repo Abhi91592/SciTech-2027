@@ -42,20 +42,21 @@ _cy0 = R[cycles[0]]['cycle']
 _line()
 rep("  LUNAR POWER SYSTEM REPORT")
 rep("  Solar tower -> sintered-regolith TES (two gas loops) -> sCO2 Brayton (simple vs recuperated)")
-rep(f"  Site: lunar south pole, Connecting Ridge, latitude {latitude_deg:.2f} deg | time step {dt:g} h")
+rep(f"  Site: lunar south pole, Connecting Ridge top, latitude {latitude_deg:.4f} deg | time step {dt:g} h")
 _line()
 
 _head("[1] SITE AND SUN")
-_row("Sunlit over one draconic year", f"{100*SITE_STATS['illum_fraction']:.1f}", "%")
-_row("Longest darkness over the year", f"{SITE_STATS['longest_dark_h']:.0f}", "h")
+_row("Sunlight source", SUNLIGHT_FILE + " (LOLA terrain)")
+_row("Sun visible over the month (average)", f"{100*SITE_STATS['illum_fraction']:.1f}", "%")
+_row("Longest darkness of the month", f"{SITE_STATS['longest_dark_h']:.0f}", "h")
 _row("Sun elevation, min / max", f"{SITE_STATS['el_min_deg']:.1f} / {SITE_STATS['el_max_deg']:.1f}", "deg")
-_row("Design month (darkest of the year)", f"{t_lunar:.0f}", "h")
+_row("Design month (polar winter, repeated)", f"{t_lunar:.0f}", "h")
 _row("  sunlit / longest darkness", f"{t_day:.0f} / {t_night:.0f}", "h")
 _vis_m = sun_state(_cy0['t'][:-1] + 0.5 * dt)[2]
 _row("  full sun / sun partly hidden / dark", f"{np.sum(_vis_m >= 0.999) * dt:.0f} / "
      f"{np.sum((_vis_m > 0) & (_vis_m < 0.999)) * dt:.0f} / {np.sum(_vis_m <= 0) * dt:.0f}", "h")
 _row("Mean heliostat cosine factor (lit)", f"{SITE_STATS['mean_cosine_lit']:.3f}")
-_row("Local horizon", "synthetic (2.0 deg dip, 4.0 deg range)")
+_row("Skyline in the sun's direction", f"{SITE_STATS['sky_min_deg']:.2f} to {SITE_STATS['sky_max_deg']:.2f}", "deg")
 
 _head("[2] MAIN INPUTS (all inputs: lunar_inputs.py)")
 _row("Electrical demand / generator efficiency", f"{W_elec_target:.0f} kWe / {eta_gen:.2f}")
@@ -289,11 +290,11 @@ _tt = np.linspace(_t_cy[0], _t_cy[-1], 3000)
 _el, _az, _vis = sun_state(_tt)
 fig, ax = new_fig()
 ax.plot((_tt - _t_cy[0]) / 24, _el, color='k', ls='-', label='Sun elevation')
-ax.plot((_tt - _t_cy[0]) / 24, horizon_elevation(_az), color=COL['recuperated'], ls='--',
-        label='Local horizon (at sun azimuth)')
+ax.plot((_tt - _t_cy[0]) / 24, skyline_at_sun(_tt), color=COL['recuperated'], ls='--',
+        label='Skyline in the sun\'s direction')
 time_axis(ax)
 finish(fig, ax, 'sun_elevation', 'Elevation, deg',
-       f'Sun elevation and local horizon over the design month, latitude {latitude_deg:.2f} deg.', legend_loc='upper right', headroom=0.45)
+       f'Sun elevation and the skyline in its direction over the design month, latitude {latitude_deg:.4f} deg.', legend_loc='upper right', headroom=0.45)
 
 # --- Share of the sun disk above the horizon -------------------------------------------------
 fig, ax = new_fig()
@@ -302,7 +303,7 @@ ax.axhline(100, color=REF, lw=0.6, ls=':')
 ax.set_ylim(0, 105)
 time_axis(ax)
 finish(fig, ax, 'sun_visible', 'Sun disk visible, %',
-       'Share of the sun disk above the local horizon over the design month.')
+       'Share of the sun disk above the skyline over the design month.')
 
 # --- TES: gas from end A and end B ------------------------------------------------------------
 fig, ax = new_fig()
@@ -660,13 +661,19 @@ REFERENCES = [
      "Glaser, P., Scholten, F., De Rosa, D., Marco Figuera, R., Oberst, J., Mazarico, E., Neumann, "
      "G.A., Robinson, M.S. (2014). Illumination conditions at the lunar south pole using high "
      "resolution Digital Terrain Models from LOLA. Icarus 243, 78-90. doi:10.1016/j.icarus.2014.08.013"),
-    ("R21", "latitude_deg, horizon below level", "89.47 S (site CR1)",
+    ("R21", "site check, horizon method", "CR1 at 89.47 S, 0.9 km from the site",
      "De Rosa, D. et al. (2012). Characterisation of potential landing sites for the European "
      "Space Agency's Lunar Lander project. Planetary and Space Science 74. arXiv:1208.5587. "
      "Horizon method: Mazarico, E. et al. (2011). Icarus 211, 1066-1081. doi:10.1016/j.icarus.2010.10.030"),
     ("R22", "T_surf_night, T_ground", "53 K",
      "Fincannon, H.J., NASA GRC. Lunar Environment and Lunar Power Needs. NTRS 20205002224 "
      "(south-pole candidate sites +22 C to -220 C; sun near the horizon, intermittent darkness)"),
+    ("R24", "latitude_deg, SUNLIGHT_FILE", "LOLA skyline and sunlight, Connecting Ridge top",
+     "Computed in LOLA_Data.ipynb (Steps 1-7) from LOLA maps: Barker, M.K. et al. (2021). Improved LOLA elevation "
+     "maps for south pole landing sites: error estimates and their impact on illumination conditions. "
+     "Planetary and Space Science 203, 105119. doi:10.1016/j.pss.2020.105119 (5 m/pixel Site01 map); "
+     "Barker, M.K. et al. (2023). Planetary Science Journal 4, 183. doi:10.3847/PSJ/acf3e1 (80 m/pixel map "
+     "of 80-90 S). Method: Mazarico et al. (2011) [R21]; Glaser et al. (2014) [R20]"),
     ("R23", "rho_TES, brick cp check", "2400 kg/m3, ~0.74 J/g-K",
      "Fateri, M., Sottong, R., Kolbe, M., Gamer, J., Sperl, M., Cowley, A. (2019). Thermal "
      "properties of processed lunar regolith simulant. Int. J. Applied Ceramic Technology. "
@@ -688,12 +695,13 @@ ASSUMED = [
     ("dp_PHX, dp_recup, dp_cooler = 1 %", "component pressure drops (cycle side)"),
     ("Recuperator always in the flow path", "heat flows backwards when the turbine exhaust is colder than the compressor outlet"),
     ("W_aux_fixed = 3 kWe", "controls, sensors, power electronics"),
-    ("TES_mass_margin = 1.20, rad_area_margin = 1.00", "design margins; radiator = peak need of normal operation"),
+    ("TES_mass_margin = 2.50, rad_area_margin = 1.00", "TES margin over the longest darkness alone (covers the 58 h darkness and weak sun before it); radiator = peak need"),
     ("L_ins = 1 m", "loose-regolith insulation around the TES"),
     ("D_hab = 6 m, f_elec_inside = 1.0", "habitat shape; all 100 kWe dissipated inside"),
     ("Radiator sees deep space only", "sink 3 K at all times; fin efficiency 1"),
-    ("Synthetic horizon (dip 2.0 deg, one 4.0 deg range)", "calibrated to south-pole ridge illumination [R20, R21]; replace with a LOLA horizon"),
-    ("Design month = darkest synodic month, repeated", "sizing case: the longest darkness of the year every month (conservative)"),
+    ("Sun path idealised (no ephemeris)", "circular 29.53-d path at the lowest point of the 1.54 deg tilt; Glaser [R20] used a 19-yr ephemeris"),
+    ("Site = Connecting Ridge top, 2 m above ground", "best-lit point found on the ridge in the LOLA 5 m map [R24]"),
+    ("Design month = polar winter month, repeated", "sizing case: the darkest month of the year every month (conservative)"),
     ("heliostat_spacing_ratio = None", "no mutual shading of heliostats at low sun (optimistic at the pole)"),
     ("T_comp_in_max = 380 K", "highest compressor inlet before reduced power"),
 ]
@@ -777,7 +785,7 @@ def _text_pages(pdf, title, lines, per_page=80, width=125, fontsize=7.0):
 def _summary_lines():
     s = [f"Run {datetime.datetime.now():%Y-%m-%d %H:%M} | lunar south pole, latitude "
          f"{latitude_deg:.2f} deg | time step {dt:g} h",
-         f"Sun: lit {100*SITE_STATS['illum_fraction']:.1f} % of the year | design month {t_lunar:.0f} h: "
+         f"Sun: visible {100*SITE_STATS['illum_fraction']:.1f} % of the winter month | design month {t_lunar:.0f} h: "
          f"sunlit {t_day:.0f} h, longest darkness {t_night:.0f} h",
          f"Demand {W_elec_target:.0f} kWe | TES {T_TES_max:.0f} -> {T_TES_min:.0f} K, {N_segments} segments, "
          f"gas loops {P_loop/1e6:.0f} MPa | cycle {P_low/1e6:.0f} -> {P_high/1e6:.0f} MPa",

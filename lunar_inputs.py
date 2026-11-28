@@ -11,7 +11,7 @@
 #   Sun up:  solar heat charges the TES; the cycle runs from the TES
 #   Dark:    the cycle runs from the TES only
 # WHEN the sun is up is not set here: Step 8 (lunar_solar.py) works it out from the site
-# below (latitude, seasons, horizon) and sets the sunlit time and the longest darkness.
+# sunlight file named below (LOLA terrain) and sets the sunlit time and the longest darkness.
 # Layout (two TES gas loops, paper Fig. 4):
 #   charging loop (sCO2, sun only):   blower 1 -> receiver -> TES end A -> TES end B -> blower 1
 #   discharging loop (sCO2, always):  blower 2 -> TES end B -> TES end A -> PHX -> blower 2
@@ -33,27 +33,21 @@ n_cycles_periodic = 4      # lunar months simulated to reach a repeating state (
 cycles = ['simple', 'recuperated']   # both cycles are calculated every run (Section IV)
 
 # --- 2. Site and sun: lunar south pole (used by Step 8) ----------------------------------
-# Connecting Ridge, between Shackleton and de Gerlache craters: the highest point of the ridge
-# in the LOLA 5 m site map (1959 m, 0.9 km from site CR1 [R21]); the best-lit point found
-# on the ridge in a 50 m / 20 m search of the site map with lunar_horizon.py [R24].
-# The sun circles the horizon once per synodic month; its elevation swings +-1.54 deg over
-# the draconic year (polar seasons). The sun is treated as a disk, so it can be partly up
-# when it grazes the horizon.
-# LOCAL HORIZON = LOLA terrain [R24]: computed once with lunar_horizon.py (run on its own)
-# from the LOLA 5 m site map and the 80 m map of 80-90 S, observer 2 m above the ground,
-# every 0.5 deg of azimuth; saved in HORIZON_FILE next to the notebook. All of it is set by
-# terrain more than 30 km away; it lies 0.55-3.31 deg below level. Over one draconic year
-# it gives ~88 % sunlight and a longest darkness of ~4.4 d (Glaser et al. [R20]: up to
-# 92.27 % at 2 m on Connecting Ridge, longest darkness typically 3-5 d).
-t_lunar = 29.53 * 24       # h, synodic month (sun returns to the same azimuth) [R8]
-t_draconic = 346.62 * 24   # h, draconic year (period of the polar seasons)
+# SITE: Connecting Ridge, between Shackleton and de Gerlache craters: the highest point of the
+# ridge in the LOLA 5 m site map (1959 m, 0.9 km from site CR1 [R21]); heliostats 2 m above
+# the ground.
+# SUNLIGHT: hour by hour over one polar winter month, from the notebook LOLA_Data.ipynb
+# (Steps 1-7) [R24]: LOLA 5 m site map + 80 m map of 80-90 S, skyline every 0.5 deg out to
+# 290 km on the curved Moon, sun on a circular path (one turn per synodic month) with the
+# 1.54 deg tilt at its lowest (polar winter, the darkest month). The sun is a disk, so it can
+# be partly hidden when it grazes the skyline. Saved in SUNLIGHT_FILE next to this notebook;
+# the plant repeats this month (Step 8). It gives ~60 % sunlight, longest darkness ~105 h
+# (Glaser et al. [R20]: 92.27 % over 19 years at 2 m on Connecting Ridge, longest darkness
+# typically 3-5 d; the winter month is the worst case).
+t_lunar_exact = 29.530589 * 24   # h, synodic month (sun returns to the same direction) [R8]
+t_lunar = t_lunar_exact          # h, rounded to whole time steps in section 11
 latitude_deg = -89.4390    # deg, Connecting Ridge top (longitude -137.144 deg) [R24]
-obliquity_deg = 1.54       # deg, lunar obliquity: sun elevation swing
-season_phase_deg = 0.0     # deg, season at t = 0 (Step 8 picks the darkest month)
-HORIZON_FILE = 'horizon_CR_top.csv'                            # from lunar_horizon.py [R24]
-_hz = np.loadtxt(HORIZON_FILE, delimiter=',')                  # azimuth, elevation, distance
-horizon_az_deg = _hz[:, 0]                                     # deg, azimuth (0 = north, 90 = east)
-horizon_el_deg = _hz[:, 1]                                     # deg, horizon elevation (LOLA)
+SUNLIGHT_FILE = 'sunlight_month.csv'   # from LOLA_Data.ipynb Step 7 [R24]
 T_surf_night = 53.0        # K, coldest regolith at south-pole candidate sites
                            #    (range +22 C to -220 C) [R22]
 T_ground = 53.0            # K, ground around the TES: conservative lower bound (coldest
@@ -225,9 +219,8 @@ T_crit, P_crit = 304.13, 7.3773e6     # CO2 critical point
 assert dt > 0 and n_cycle >= 10, "dt must be > 0 and give at least 10 steps per month"
 assert n_cycles_periodic >= 1, "n_cycles_periodic must be >= 1"
 assert -90 < latitude_deg < 90, "latitude_deg must be between -90 and 90 (poles excluded)"
-assert 0 <= obliquity_deg < 10, "obliquity_deg must be in [0, 10)"
-assert len(horizon_az_deg) == len(horizon_el_deg) >= 2, "horizon_az_deg and horizon_el_deg must match"
-assert np.all(np.diff(horizon_az_deg) > 0), "horizon_az_deg must increase"
+import os as _os
+assert _os.path.isfile(SUNLIGHT_FILE), f"{SUNLIGHT_FILE} not found: run LOLA_Data.ipynb Step 7 and put it next to this notebook"
 # demand and parasitic loads
 assert W_elec_target > 0, "W_elec_target must be > 0"
 assert W_aux_fixed >= 0, "W_aux_fixed must be >= 0"
