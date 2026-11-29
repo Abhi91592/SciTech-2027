@@ -34,6 +34,7 @@
 #   Pump: W = m_water * dp_cool_loop / (rho_water * eta_pump).
 # Parasitic loads: W_aux = W_aux_fixed + W_extra + blower 2 + pump;
 #   W_net = (W_elec_target + W_aux) / eta_gen, solved by a short fixed-point loop
+#   (aux_in_target = True: W_net = W_elec_target / eta_gen, base gets W_gross - W_aux)
 #   (blower 2 and the pump grow with the cycle flow).
 # Habitat (Step 2): each step
 #   wall loss   Q_wall = eps_MLI*sigma*A_hab*(T_hab^4 - T_outside^4)
@@ -180,7 +181,7 @@ def _loop(c, L):
     with np.errstate(invalid='ignore', over='ignore'):
         for _ in range(40):
             lp = _loop_at_flow(c, W_net * 1e3 / c['w_net'], L)
-            W_new = (L['W_fix'] + lp['W_bl'] + lp['W_pump']) / eta_gen
+            W_new = (L['W_fix'] + (0.0 if aux_in_target else lp['W_bl'] + lp['W_pump'])) / eta_gen
             diff = np.abs(W_new - W_net)
             W_net = W_new
             if not np.any(diff > 1e-7):
@@ -209,7 +210,8 @@ A_RAD = {ct: np.inf for ct in cycles}     # sized below, once the plant model ex
 def _loop_context(T_gas_A, W_extra, ct):
     """PHX gas inlet (= gas leaving TES end A) and the fixed parts of the loop calculation."""
     return dict(T_ex=T_gas_A, hg_in=float(np.interp(T_gas_A, _T_g, _h_g)), ct=ct,
-                W_extra=float(W_extra), W_fix=W_elec_target + W_aux_fixed + W_extra)
+                W_extra=float(W_extra),
+                W_fix=W_elec_target if aux_in_target else W_elec_target + W_aux_fixed + W_extra)
 
 def plant_off(T_gas_A, t=None, ct='simple', L=None):
     """Plant state when the cycle is off: no heat to the cycle, no electricity, blower 2 off."""

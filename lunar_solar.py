@@ -20,7 +20,9 @@
 #    to the gas        = alpha_rec * light - eps_rec sigma (T_rec^4 - T_space^4) / C_ratio, >= 0
 # 4. SURROUNDINGS
 #    ground (habitat walls): T_surface = max(T_surf_night, T_surf_noon (visible sin(el))^0.25)
-#    radiator sink: T_space (vertical panels shaded from the ground see deep space only)
+#    radiator sink: horizontal panels, top face sees the sky (+ grazing sun), underside
+#    sees the ground: T_top^4 = T_space^4 + alpha_rad G vis sin(el) / (eps sigma),
+#    T_bot^4 = eps_ground T_surface^4, T_sink^4 = mean over the radiating faces
 # 5. DESIGN MONTH = the file month, repeated. A time step is DARK when the sun is hidden at
 #    its midpoint. The longest darkness and the sunrise after it are found here.
 # =====================================================================
@@ -105,8 +107,15 @@ def T_surface(t):
     return np.maximum(T_surf_night, T_surf_noon * s**0.25)
 
 def T_sink_t(t):
-    """Radiator sink temperature (K): deep space."""
-    return np.full_like(np.asarray(t, dtype=float), T_sink_night)
+    """Radiator sink temperature (K): horizontal panels, top face to the sky (with the
+    grazing sun on it), underside to the ground (rad_sides = 2) or insulated (rad_sides = 1)."""
+    el, _, vis = sun_state(t)
+    q_sun = alpha_rad * G_sun * np.where(vis > 0, np.maximum(np.sin(np.radians(el)), 0.0), 0.0) * vis
+    T_top4 = T_space**4 + q_sun / (emissivity * sigma)
+    if rad_sides == 1:
+        return T_top4 ** 0.25
+    T_bot4 = eps_ground * T_surface(t)**4
+    return (0.5 * (T_top4 + T_bot4)) ** 0.25
 
 # --- Speed: each function is calculated once per time step and reused -------------------
 def _once_per_time(fn):

@@ -97,7 +97,8 @@ def simulate(m_TES, A_col, T_start, n_steps, t0=0.0, ct='simple', require_full=T
         out['m_ch'].append(m_ch)
         out['W_bl1'].append(W_bl1)
         out['W_helio'].append(W_helio)
-        out['W_unserved'].append(max(W_elec_target - p['W_elec'], 0.0))
+        _W_ref = p['W_gross'] if aux_in_target else p['W_elec']     # what the 100 kWe refers to
+        out['W_unserved'].append(max(W_elec_target - _W_ref, 0.0))
         for key in _PLANT_KEYS:
             out[key].append(p[key])
         T_s = T_new

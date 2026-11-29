@@ -13,6 +13,7 @@
 # --- What goes into the PDF -------------------------------------------------------------
 PDF_RUN_LOG = False          # True: also add the run log (every message from Steps 2-11)
 PDF_REFERENCES = True        # references, assumptions and validation pages
+_W_KEY = 'W_gross' if aux_in_target else 'W_elec'   # what the demand rating refers to
 
 # ##########################################################################################
 # PART A -- TEXT REPORT
@@ -59,7 +60,9 @@ _row("Mean heliostat cosine factor (lit)", f"{SITE_STATS['mean_cosine_lit']:.3f}
 _row("Skyline in the sun's direction", f"{SITE_STATS['sky_min_deg']:.2f} to {SITE_STATS['sky_max_deg']:.2f}", "deg")
 
 _head("[2] MAIN INPUTS (all inputs: lunar_inputs.py)")
-_row("Electrical demand / generator efficiency", f"{W_elec_target:.0f} kWe / {eta_gen:.2f}")
+_row("Electrical rating / generator efficiency", f"{W_elec_target:.0f} kWe {'gross' if aux_in_target else 'net'} / {eta_gen:.2f}")
+_row2("Delivered to base, mean / min (running)", _each(lambda r, ct: f"{np.mean(r['cycle']['W_elec'][:-1]):.1f} / "
+      f"{np.min(np.where(r['cycle']['running'][:-1], r['cycle']['W_elec'][:-1], np.inf)):.1f}", 's'), "kWe")
 _row("TES bricks: range / regolith / density", f"{T_TES_max:.0f}-{T_TES_min:.0f} K / {regolith_type} / {rho_TES:.0f} kg/m3")
 _row("TES segments / dp per segment / mass margin", f"{N_segments} / {dp_seg/1e5:g} bar / {TES_mass_margin:.2f}")
 _row("TES gas loops: pressure / receiver outlet", f"{P_loop/1e6:.0f} MPa / {T_rec_set:.0f} K")
@@ -123,7 +126,7 @@ _row2("Radiator use, peak", _each(lambda r, ct: np.nanmax(np.where(r['cycle']['r
       r['cycle']['rad_use'], np.nan)) * 100, '.0f'), "%")
 _row2("Hours at reduced power / cycle off", _each(lambda r, ct: f"{np.sum(r['cycle']['part_load'][:-1]) * dt:.0f} / "
       f"{np.sum(~r['cycle']['running'][:-1]) * dt:.0f}", 's'), "h")
-_row2("Demand served (energy)", _each(lambda r, ct: _pct(_tot(r['cycle'], 'W_elec'),
+_row2("Demand served (energy)", _each(lambda r, ct: _pct(_tot(r['cycle'], _W_KEY),
       W_elec_target * t_lunar / 1e3), '.1f'), "%")
 
 _head("[6] ENERGY PER DESIGN MONTH (MWh)")
@@ -138,7 +141,7 @@ _row2("Heat into the cycle (PHX)", _each(lambda r, ct: _tot(r['cycle'], 'Q_in'),
 _row2("  while sunlit / in longest darkness", _each(lambda r, ct: f"{_tot(r['day'], 'Q_in'):.1f} / "
       f"{_tot(r['night'], 'Q_in'):.1f}", 's'))
 _row2("Gross electricity", _each(lambda r, ct: _tot(r['cycle'], 'W_gross'), '.1f'))
-_row2("  parasitic loads / to habitat", _each(lambda r, ct: f"{_tot(r['cycle'], 'W_aux'):.1f} / "
+_row2("  parasitic loads / delivered to base", _each(lambda r, ct: f"{_tot(r['cycle'], 'W_aux'):.1f} / "
       f"{_tot(r['cycle'], 'W_elec'):.1f}", 's'))
 _row2("Waste heat", _each(lambda r, ct: _tot(r['cycle'], 'Q_out'), '.1f'))
 _row2("  to habitat / to radiator", _each(lambda r, ct: f"{_tot(r['cycle'], 'Q_hab'):.1f} / "
@@ -635,7 +638,7 @@ REFERENCES = [
     ("R11", "eps_recup", "0.95",
      "Effect of actual recuperators' effectiveness on the attainable efficiency of sCO2 Brayton "
      "cycles for solar thermal power plants. Energies 15 (2022) 7773. doi:10.3390/en15207773"),
-    ("R12", "rad_sides, rad_areal_mass, T_hab_rad", "2-sided, 14 kg/m2, 283 K",
+    ("R12", "rad_areal_mass, T_hab_rad", "14 kg/m2, 283 K",
      "Schunk, R.G. et al. (2022). Thermal Control System Architecture and Technology Challenges "
      "for a Lunar Surface Habitat. IEEE Aerospace Conf., NTRS 20210026557; Schunk et al., "
      "TFAWS 2021, NTRS 20210020015"),
@@ -674,6 +677,14 @@ REFERENCES = [
      "Planetary and Space Science 203, 105119. doi:10.1016/j.pss.2020.105119 (5 m/pixel Site01 map); "
      "Barker, M.K. et al. (2023). Planetary Science Journal 4, 183. doi:10.3847/PSJ/acf3e1 (80 m/pixel map "
      "of 80-90 S). Method: Mazarico et al. (2011) [R21]; Glaser et al. (2014) [R20]"),
+    ("R25", "radiator orientation, rad_sides, eps_ground", "horizontal, 2-sided, 0.95",
+     "Grier, W., Birmingham, W., Erickson, L. (2025). Lunar Surface Crater Thermal Effects on "
+     "Lander Radiator Performance. NASA HLS, NTRS 20250011314 (horizontal > tilted > vertical "
+     "at 89.5 S and 82.5 S; regolith emissivity 0.95)"),
+    ("R26", "radiator orientation, underside", "horizontal, radiating underside at the pole",
+     "Lunar Latitude and Terrain Radiator Sensitivity Study. TFAWS 2024, paper TFAWS2024-PT-25, "
+     "NTRS 20240010276 (horizontal top-side rejection rises from equator to pole; a radiating "
+     "underside gains performance south of ~77 S)"),
     ("R23", "rho_TES, brick cp check", "2400 kg/m3, ~0.74 J/g-K",
      "Fateri, M., Sottong, R., Kolbe, M., Gamer, J., Sperl, M., Cowley, A. (2019). Thermal "
      "properties of processed lunar regolith simulant. Int. J. Applied Ceramic Technology. "
@@ -803,7 +814,7 @@ def _summary_lines():
         _tot(R[ct]['cycle'], 'Q_solar')), '.1f', '%')
     row("Parasitic share of gross output", lambda ct: _pct(_tot(R[ct]['cycle'], 'W_aux'),
         _tot(R[ct]['cycle'], 'W_gross')), '.1f', '%')
-    row("Demand served (energy)", lambda ct: _pct(_tot(R[ct]['cycle'], 'W_elec'),
+    row("Demand served (energy)", lambda ct: _pct(_tot(R[ct]['cycle'], _W_KEY),
         W_elec_target * t_lunar / 1e3), '.1f', '%')
     row("Light on receiver -> electricity", lambda ct: _pct(_tot(R[ct]['cycle'], 'W_elec'),
         _tot(R[ct]['cycle'], 'Q_sun_in')), '.1f', '%')
